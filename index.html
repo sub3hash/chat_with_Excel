@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Matrix Assistant</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..700&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/marked@18.4.2/lib/marked.umd.js" integrity="sha384-QvXNYvhpa+lukFijvdYPjJP+Qm5GmSdn1bMcP3nmWpGuIacZRn49EQA41RxKqYFT" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js" integrity="sha384-0wW2WsM7JTc/TTsxe+kNSzU+dvZH64ADzDeTAofsegjyZ0zHFqR13c2PNlRYidAV" crossorigin="anonymous"></script>
+<style>
+:root{--ink:#17231f;--soft:#56645f;--line:#d5deda;--field:#eef3f1;--green:#125846}
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;color:var(--ink);font:16px/1.6 "Hanken Grotesk",system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 24px;border-bottom:1px solid var(--line)}
+h1{font-size:17px;font-weight:650;margin:0 auto 0 0}
+button{font:inherit;cursor:pointer;border-radius:6px;padding:6px 14px;font-weight:600;border:1px solid #a9bab3;background:#fff;color:var(--green)}
+button:hover{border-color:var(--green)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+#status{padding:8px 24px;background:var(--field);border-bottom:1px solid var(--line)}
+#status:empty{display:none}
+main{flex:1;overflow-y:auto;padding:32px 24px}
+#chat,form{width:100%;max-width:800px;margin:0 auto}
+.user{width:fit-content;max-width:85%;margin:0 0 16px auto;padding:9px 15px;border-radius:10px;background:var(--field);white-space:pre-wrap;overflow-wrap:anywhere}
+.answer{margin-bottom:36px;overflow-wrap:anywhere}
+.answer table{display:block;overflow-x:auto;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.answer th,.answer td{padding:7px 24px 7px 0;border-bottom:1px solid var(--line);text-align:left;overflow-wrap:normal}
+.wait,summary{color:var(--soft);font-size:14px}
+summary{cursor:pointer}
+pre{background:var(--field);padding:12px 14px;border-radius:6px;font-size:13px;white-space:pre-wrap}
+.error{color:#a3271b}
+.welcome h2{font-size:28px;line-height:1.2;font-weight:650;letter-spacing:-.012em;margin:0 0 8px}
+.welcome p{color:var(--soft);margin:0 0 20px}
+.welcome button{display:block;width:100%;text-align:left;padding:12px 0;border:0;border-top:1px solid var(--line);border-radius:0;font-weight:400;color:inherit}
+.welcome button:hover{color:var(--green)}
+form{display:flex;gap:8px;padding:0 24px 24px;max-width:848px}
+input[type=text]{flex:1;min-width:0;font:inherit;padding:11px 14px;border:1px solid #a9bab3;border-radius:8px}
+form button{background:var(--green);color:#fff;border-color:var(--green);padding-inline:20px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Matrix Assistant</h1>
+  <button data-folder="mother_matrix">Upload mother matrix</button>
+  <button data-folder="av">Upload AV files</button>
+  <button id="new">New chat</button>
+</header>
+<div id="status" role="status"></div>
+<main id="scroll"><div id="chat" aria-live="polite"></div></main>
+<form id="form"><input type="text" id="question" aria-label="Your question" placeholder="Ask about a product" autocomplete="off" required><button id="send">Ask</button></form>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const id = (key, fresh) => { if (fresh || !localStorage[key]) localStorage[key] = crypto.getRandomValues(new Uint32Array(4)).join("-"); return localStorage[key]; };
+const EXAMPLES = ["Which product segments and classes do we have?", "Which product classes have the frequency Monthly?",
+  "Which product classes can be compared on Capacity?", "Give me the key insights for Refrigerators"];
+
+// Draws one answer from ADK events. The same code handles live and saved chats.
+function answer() {
+  const box = el("div", {className: "answer"}, el("div", {className: "wait", textContent: "Thinking"}));
+  const queries = [];
+  let text = "", live = "", error = "";
+  $("chat").append(box);
+  return (event, done) => {
+    const parts = event?.content?.parts || [], said = parts.filter(p => p.text && !p.thought).map(p => p.text).join("");
+    if (event?.partial) live += said; else if (event) { text += said && said + "\n\n"; if (said) live = ""; }
+    queries.push(...(event?.partial ? [] : parts).map(p => p.functionCall?.args?.query).filter(Boolean));
+    error ||= event?.error || event?.errorMessage || "";
+    const body = el("div", {innerHTML: DOMPurify.sanitize(marked.parse(text + live))});
+    box.replaceChildren(body);
+    if (error) box.append(el("p", {className: "error", textContent: `The answer could not be completed. ${error}`}));
+    else if (!done && !live) box.append(el("div", {className: "wait", textContent: queries.length ? "Querying BigQuery" : "Thinking"}));
+    if (done && queries.length) box.append(el("details", {}, el("summary", {textContent: "Show the SQL used"}), ...queries.map(q => el("pre", {textContent: q}))));
+    $("scroll").scrollTop = $("scroll").scrollHeight;
+  };
+}
+const addUser = text => $("chat").append(el("div", {className: "user", textContent: text}));
+
+async function ask(text) {
+  if ($("send").disabled) return;
+  $("send").disabled = true;
+  document.querySelector(".welcome")?.remove();
+  addUser(text);
+  const draw = answer();
+  try {
+    const res = await fetch("/run_sse", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({
+      appName: "matrix_agent", userId: id("user"), sessionId: id("chat"), streaming: true, newMessage: {role: "user", parts: [{text}]}})});
+    if (!res.ok) throw new Error(`The server returned error ${res.status}.`);
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    for (let buffer = "", chunk; !(chunk = await reader.read()).done;) {
+      const lines = (buffer + chunk.value).split("\n"); buffer = lines.pop();
+      for (const line of lines) if (line.startsWith("data:")) draw(JSON.parse(line.slice(5)));
+    }
+    draw(null, true);
+  } catch (e) { draw({error: e.message}, true); }
+  $("send").disabled = false;
+}
+async function start(fresh) {
+  if ($("send").disabled) return;
+  const res = await fetch(`/apps/matrix_agent/users/${id("user")}/sessions/${id("chat", fresh)}`).catch(() => null);
+  const events = res?.ok ? (await res.json()).events : [];
+  $("chat").replaceChildren();
+  let draw;
+  for (const e of events) {
+    if (e.author === "user") { draw?.(null, true); addUser(e.content.parts.map(p => p.text).join("")); draw = answer(); } else draw?.(e);
+  }
+  draw?.(null, true);
+  if (!events.length) $("chat").append(el("div", {className: "welcome"}, el("h2", {textContent: "Ask about your products"}),
+    el("p", {textContent: "Answers come from the mother matrix and the AV files it links to."}),
+    ...EXAMPLES.map(q => el("button", {textContent: q, onclick: () => ask(q)}))));
+}
+$("form").onsubmit = e => { e.preventDefault(); const q = $("question").value.trim(); if (q && !$("send").disabled) { $("question").value = ""; ask(q); } };
+$("new").onclick = () => start(true);
+
+for (const button of document.querySelectorAll("[data-folder]")) button.onclick = () => {
+  const picker = el("input", {type: "file", accept: ".xlsx", multiple: button.dataset.folder === "av"});
+  picker.onchange = async () => {
+    const failed = [], files = [...picker.files];
+    for (const [i, file] of files.entries()) {
+      $("status").textContent = `Loading ${file.name} (${i + 1} of ${files.length})`;
+      const data = new FormData(); data.append("file", file);
+      const res = await fetch(`/upload/${button.dataset.folder}`, {method: "POST", body: data}).catch(() => null);
+      if (!res?.ok) failed.push((await res?.json().catch(() => null))?.detail || `${file.name} could not be uploaded.`);
+    }
+    $("status").textContent = [`Loaded ${files.length - failed.length} of ${files.length} files.`, ...failed].join(" ");
+  };
+  picker.click();
+};
+start();
+</script>
+</body>
+</html>

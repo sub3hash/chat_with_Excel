@@ -1,104 +1,55 @@
 # Matrix Assistant
 
-Ask questions about your product data in plain language. A Google ADK agent finds the product class in
-the mother matrix, follows the link to the right AV file, calculates from its rows and shows its sources.
+Chat with your product data in BigQuery. Built with Google ADK's own BigQuery tools and FastAPI server.
 
-```
-Question
-  → mother matrix      find the product class, its AV link and its index row
-  → AV directory       open the linked file at the rows of that class
-  → BigQuery           filter, total and rank those rows
-  → answer             insights, with links to the Excel rows
-```
+1. `load.py` turns the mother matrix and each AV file into BigQuery tables.
+2. The agent finds the product class in `mother_matrix`, which names its AV table and rows.
+3. It queries that table with SQL and explains the result.
 
-## Run it on your computer
-
-Use Python 3.11 or later.
-
-```
-python -m venv .venv
-source .venv/bin/activate              # Windows: .venv\Scripts\activate
-pip install -r requirements-dev.txt
-cp .env.example .env                   # Windows: copy .env.example .env
-```
-
-Open `.env` and fill in a Gemini API key or your Vertex AI project. Then start one or both of these:
-
-| What | Command | Address |
-|---|---|---|
-| The app (FastAPI and web interface) | `uvicorn backend.main:app --reload` | http://127.0.0.1:8000 |
-| ADK Web, for testing the agent | `adk web agents --port 8001` | http://127.0.0.1:8001 |
-
-In the app, upload `sample/mother_matrix/Mother_Matrix.xlsx`, then all the files in `sample/av`.
-You can also copy files into `data/mother_matrix` and `data/av`, and load them with
-`python -m backend.ingest.service`. ADK Web uses the same data.
-
-API documentation is at http://127.0.0.1:8000/docs. Run the tests with `python -m pytest`.
-
-## Put it on Google Cloud
-
-You need a project with billing turned on, and the `gcloud` and `bq` tools, signed in as an owner.
-
-```
-PROJECT_ID=your-project-id USER_EMAIL=you@example.com bash scripts/setup_gcp.sh
-```
-
-| Service | Used for |
+| File | What it does |
 |---|---|
-| Cloud Storage | The original files, in `mother_matrix/` and `av/` |
-| BigQuery | The rows that questions are answered from |
-| Vertex AI | Gemini |
-| Firestore | Conversations |
-| Cloud Run with Identity-Aware Proxy | The app, behind Google sign-in |
+| `matrix_agent/agent.py` | The ADK agent with `BigQueryToolset` |
+| `load.py` | Excel to BigQuery |
+| `main.py` | FastAPI: ADK's chat API, the web page and file upload |
+| `index.html` | The web page |
+| `sample/` | Made-up files for testing |
 
-These services can cost money. If your project is not part of a Google Cloud organization,
-Identity-Aware Proxy needs a custom OAuth client before people can sign in.
+## Run it
 
-To use the cloud data from your computer, run `gcloud auth application-default login` and use the
-`BACKEND=gcp` lines in `.env`. ADK Web then reads from BigQuery too.
-
-## How the files must look
-
-- **Mother matrix:** a "Mother Matrix" sheet with Product Segment, Product Class, Link to AV, Frequency and
-  Index Row. An optional "Cross Category" sheet has Attribute, Product Class 1, Product Class 2,
-  Relationship and Remarks. Other names can be added at the top of `backend/ingest/parser.py`.
-- **Link to AV:** a file name or a hyperlink to the file. The name must match a file in the AV directory.
-- **Index Row:** the row of the AV file where the class starts. It ends where the next class in the same
-  file starts. If it is empty, the whole sheet is used.
-- **AV files:** any columns. The first wide row is taken as the header.
-
-The Files page lists broken links and index rows that open the wrong class.
-
-## Project structure
+You need Python 3.11 or later and a Google Cloud project with billing.
 
 ```
-agents/matrix_agent/     the ADK agent (also used by ADK Web)
-  agent.py  prompt.py  tools.py
-backend/
-  main.py                FastAPI app
-  config.py              settings from .env
-  storage.py             the two directories: local folders or Cloud Storage
-  api/                   endpoints for files and chat
-  services/chat.py       runs the agent and streams answers
-  ingest/                reads Excel files and keeps the database in step
-  data/repository.py     every query in the project
-  data/bigquery.py       BigQuery
-  data/sqlite.py         local stand-in for BigQuery
-frontend/                HTML, CSS and JavaScript
-sample/                  made-up files (scripts/make_sample.py creates them)
-scripts/setup_gcp.sh     creates the cloud services and deploys
-tests/
+gcloud auth application-default login
+gcloud services enable bigquery.googleapis.com aiplatform.googleapis.com --project=YOUR_PROJECT
+pip install -r requirements.txt
+cp .env.example .env        # then set GOOGLE_CLOUD_PROJECT
+python load.py              # loads the sample files
 ```
 
-## Keeping it fast and cheap
+| | Command | Address |
+|---|---|---|
+| Web app | `uvicorn main:app --port 8080` | http://localhost:8080 |
+| ADK Web | `adk web --port 8000` | http://localhost:8000 |
 
-- Only new and changed files are read again. Loading into BigQuery uses free load jobs.
-- Tables are clustered by file, so a question reads only the AV file it needs.
-- The database does the calculating. The model sees results, not whole files.
-- A query that would read more than 1 GB is refused (`BQ_MAX_BYTES_BILLED`).
+## Deploy to Cloud Run
+
+Create a bucket for the files, and a service account with these roles: BigQuery Job User, Vertex AI User,
+BigQuery Data Editor and Storage Object User. Then run:
+
+```
+gcloud beta run deploy matrix-assistant --source . --region asia-south1 \
+  --service-account YOUR_SERVICE_ACCOUNT --no-allow-unauthenticated --iap --memory 1Gi --max-instances 1 \
+  --set-env-vars GOOGLE_CLOUD_PROJECT=YOUR_PROJECT,GOOGLE_GENAI_USE_VERTEXAI=true,GOOGLE_CLOUD_LOCATION=global,BQ_LOCATION=asia-south1,DATA_DIR=gs://YOUR_BUCKET
+```
+
+`--iap` puts the app behind Google sign-in. Follow
+[Google's steps](https://docs.cloud.google.com/run/docs/securing/identity-aware-proxy-cloud-run) to choose who can
+open it. Without a sign-in, anyone with the address could read the data and upload files.
 
 ## Good to know
 
-- Questions and the matching rows are sent to Gemini.
-- When run locally there is no sign-in, so do not put that version on a public server. ADK Web has no
-  sign-in either and is only for development.
+- The agent can only read. A query that would read more than 1 GB is refused.
+- The agent has the same BigQuery access as the account it runs as, so give that account only what it needs.
+- Excel files need their headers in row 1. Only the first sheet of an AV file is loaded.
+- `index_row` is the row of the AV file where a class starts. It ends before the next class in that file.
+- Chats on Cloud Run are lost when the service restarts. Set `SESSION_URI` to a database to keep them.

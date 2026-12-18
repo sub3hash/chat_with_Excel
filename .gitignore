@@ -1,8 +1,5 @@
 .env
 .venv/
-venv/
-/data/
 .adk/
-*.db
 __pycache__/
-.pytest_cache/
+*.db
