@@ -2,7 +2,7 @@
 .env
 .venv/
 venv/
-data/
+/data/
 .adk/
 *.db
 __pycache__/
