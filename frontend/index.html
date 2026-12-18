@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Matrix Assistant</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23125846'/%3E%3Cpath d='M4 4h3v3H4zM9 4h3v3H9zM4 9h3v3H4z' fill='%23fff'/%3E%3Cpath d='M9 9h3v3H9z' fill='%23ffd75e'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-view="chat">
+<header class="bar">
+  <div class="brand">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><rect width="16" height="16" rx="3" fill="#125846"/><path d="M4 4h3v3H4zM9 4h3v3H9zM4 9h3v3H4z" fill="#fff"/><path d="M9 9h3v3H9z" fill="#ffd75e"/></svg>
+    <h1>Matrix Assistant</h1>
+  </div>
+  <div class="actions">
+    <button id="new-chat" class="quiet" hidden>New chat</button>
+    <button id="open-files" class="outline" hidden>Files</button>
+    <button id="close-files" class="primary" hidden>Back to chat</button>
+  </div>
+</header>
+
+<div id="notice" class="notice" role="status" hidden><div id="notice-body"></div><button class="quiet" id="notice-close">Dismiss</button></div>
+
+<main id="files-page" hidden>
+  <div class="page">
+    <div class="page-head">
+      <div>
+        <h2>Files</h2>
+        <p>The mother matrix links each product class to a file in the AV directory.</p>
+      </div>
+      <button class="outline" id="sync">Check directories for changes</button>
+    </div>
+    <div id="problems" class="problems" hidden></div>
+    <div class="folders">
+      <section class="folder" data-kind="mother_matrix">
+        <h3>Mother matrix</h3>
+        <p>Product segments, classes, AV links and cross category.</p>
+        <div class="dropzone"><button class="primary">Upload mother matrix</button><span>or drop the file here</span></div>
+        <ul></ul>
+        <input type="file" accept=".xlsx,.xlsm" hidden>
+      </section>
+      <section class="folder" data-kind="av">
+        <h3>AV directory</h3>
+        <p>The detail files that the matrix links to. File names must match the links.</p>
+        <div class="dropzone"><button class="primary">Upload AV files</button><span>or drop several files here</span></div>
+        <ul></ul>
+        <input type="file" accept=".xlsx,.xlsm" multiple hidden>
+      </section>
+    </div>
+  </div>
+</main>
+
+<nav class="switch" id="switch" aria-label="View" hidden>
+  <button data-show="chat" aria-pressed="true">Chat</button><button data-show="book" aria-pressed="false">Workbook</button>
+</nav>
+
+<main id="work" hidden>
+  <section class="chat" aria-label="Chat">
+    <div class="log" id="log"><div id="messages" aria-live="polite"></div></div>
+    <form id="ask">
+      <textarea id="question" rows="1" maxlength="4000" aria-label="Your question" placeholder="Ask about a product"></textarea>
+      <button class="primary" id="send">Ask</button>
+    </form>
+  </section>
+  <section class="book" aria-label="Workbook">
+    <div class="tools">
+      <select id="file" aria-label="File"></select>
+      <input type="search" id="filter" placeholder="Filter this sheet" aria-label="Filter this sheet">
+      <span id="count" role="status"></span>
+    </div>
+    <div class="grid" id="grid" tabindex="0" aria-label="Sheet rows"></div>
+    <div class="tabs" id="tabs" role="group" aria-label="Sheets"></div>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>
