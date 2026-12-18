@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Matrix Assistant</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..700&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/marked@18.4.2/lib/marked.umd.js" integrity="sha384-QvXNYvhpa+lukFijvdYPjJP+Qm5GmSdn1bMcP3nmWpGuIacZRn49EQA41RxKqYFT" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js" integrity="sha384-0wW2WsM7JTc/TTsxe+kNSzU+dvZH64ADzDeTAofsegjyZ0zHFqR13c2PNlRYidAV" crossorigin="anonymous"></script>
@@ -141,6 +142,7 @@ async function ask(text) {
   try {
     const res = await fetch("/run_sse", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({
       appName: "matrix_agent", userId: id("user"), sessionId: id("chat"), streaming: true, newMessage: {role: "user", parts: [{text}]}})});
+    if (res.status === 403) throw new Error(`The server does not accept chats from this address yet. Add this line to .env and restart the app: ALLOW_ORIGINS=${location.origin}`);
     if (!res.ok) throw new Error(`The server returned error ${res.status}.`);
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     for (let buffer = "", chunk; !(chunk = await reader.read()).done;) {

@@ -37,6 +37,10 @@ python load.py              # loads the sample files
 | Web app | `uvicorn main:app --port 8080` | http://localhost:8080 |
 | ADK Web | `adk web --port 8000` | http://localhost:8000 |
 
+In Cloud Shell, open the web app with Web Preview on port 8080, and start ADK Web with
+`adk web --port 8000 --allow_origins "https://8000-$WEB_HOST"`. If the page is opened through any other address and
+chat returns `403 Forbidden`, add `ALLOW_ORIGINS=https://that-address` to `.env` and restart.
+
 ## Deploy to Cloud Run
 
 Create a bucket for the files, and a service account with these roles: BigQuery Job User, Vertex AI User,

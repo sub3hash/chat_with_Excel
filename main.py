@@ -11,9 +11,14 @@ from google.adk.cli.fast_api import get_fast_api_app
 from load import DATA_DIR, FS, load
 
 ROOT = Path(__file__).parent
+# ADK refuses chat requests from addresses it does not know. Localhost and Cloud Run work as they are.
+# Cloud Shell sets WEB_HOST. For any other address, list it in ALLOW_ORIGINS, separated by commas.
+origins = [o.strip().rstrip("/") for o in os.getenv("ALLOW_ORIGINS", "").split(",") if o.strip()]
+if os.getenv("WEB_HOST"):
+    origins.append(f"https://8080-{os.environ['WEB_HOST']}")
+
 app = get_fast_api_app(agents_dir=str(ROOT), web=False, auto_create_session=True,
-                       session_service_uri=os.getenv("SESSION_URI"),
-                       # Cloud Run sets K_SERVICE. ADK then accepts requests from the app's own address.
+                       session_service_uri=os.getenv("SESSION_URI"), allow_origins=origins or None,
                        bind_host="0.0.0.0" if os.getenv("K_SERVICE") else "127.0.0.1")
 
 
