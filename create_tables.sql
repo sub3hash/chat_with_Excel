@@ -1,7 +1,8 @@
--- Creates the BigQuery dataset and empty tables for Matrix Assistant. Safe to run again.
+-- Creates the two BigQuery datasets and their empty tables for Matrix Assistant. Safe to run again.
 -- Run: bq query --project_id=YOUR_PROJECT --location=asia-south1 --use_legacy_sql=false < create_tables.sql
--- If you change the dataset or location, use the same BQ_DATASET and BQ_LOCATION in .env.
+-- If you change a dataset name or the location, change it in .env too.
 
+-- 1. product_matrix: the mother matrix and cross category
 CREATE SCHEMA IF NOT EXISTS product_matrix OPTIONS (location = 'asia-south1');
 
 -- One row per product class. av_table, first_row and last_row tell the agent where the details are.
@@ -12,7 +13,7 @@ CREATE TABLE IF NOT EXISTS product_matrix.mother_matrix (
   frequency       STRING OPTIONS (description = 'Frequency, such as Monthly'),
   index_row       INT64  OPTIONS (description = 'Row in the AV file where this class starts'),
   excel_row       INT64  OPTIONS (description = 'Row in the Mother Matrix sheet'),
-  av_table        STRING OPTIONS (description = 'BigQuery table that holds the AV file, such as av_laundry'),
+  av_table        STRING OPTIONS (description = 'Table in product_av that holds the AV file, such as av_laundry'),
   first_row       INT64  OPTIONS (description = 'First excel_row of this class in av_table'),
   last_row        INT64  OPTIONS (description = 'Last excel_row of this class in av_table')
 );
@@ -27,7 +28,10 @@ CREATE TABLE IF NOT EXISTS product_matrix.cross_category (
   excel_row       INT64  OPTIONS (description = 'Row in the Cross Category sheet')
 );
 
--- One table per AV file. The name is the file name in lower case: AV_Home_Care.xlsx is av_home_care.
+-- 2. product_av: one table per AV file
+CREATE SCHEMA IF NOT EXISTS product_av OPTIONS (location = 'asia-south1');
+
+-- The table name is the file name in lower case: AV_Home_Care.xlsx is av_home_care.
 -- Change this list and the columns to match your own AV files.
 FOR av IN (
   SELECT name FROM UNNEST([
@@ -37,7 +41,7 @@ FOR av IN (
 )
 DO
   EXECUTE IMMEDIATE FORMAT("""
-    CREATE TABLE IF NOT EXISTS product_matrix.%s (
+    CREATE TABLE IF NOT EXISTS product_av.%s (
       product_class     STRING,
       attribute         STRING,
       value             STRING,

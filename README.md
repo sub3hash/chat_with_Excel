@@ -2,9 +2,14 @@
 
 Chat with your product data in BigQuery. Built with Google ADK's own BigQuery tools and FastAPI server.
 
-1. `load.py` turns the mother matrix and each AV file into BigQuery tables.
-2. The agent finds the product class in `mother_matrix`, which names its AV table and rows.
-3. It queries that table with SQL and explains the result.
+| Directory | BigQuery dataset | Tables |
+|---|---|---|
+| `mother_matrix/` | `product_matrix` | `mother_matrix` and `cross_category` |
+| `av/` | `product_av` | One per AV file, such as `av_laundry` |
+
+1. `load.py` loads each directory into its own dataset.
+2. The agent starts in `product_matrix`. It finds the product class, and checks `cross_category` for comparisons.
+3. `mother_matrix` names the AV table and rows of that class. The agent queries them in `product_av`.
 
 | File | What it does |
 |---|---|
@@ -51,6 +56,7 @@ open it. Without a sign-in, anyone with the address could read the data and uplo
 
 - The agent can only read. A query that would read more than 1 GB is refused.
 - The agent has the same BigQuery access as the account it runs as, so give that account only what it needs.
+- The mother matrix and cross category can be two sheets in one file, or two files in `mother_matrix/`.
 - Excel files need their headers in row 1. Only the first sheet of an AV file is loaded.
 - `index_row` is the row of the AV file where a class starts. It ends before the next class in that file.
 - Chats on Cloud Run are lost when the service restarts. Set `SESSION_URI` to a database to keep them.

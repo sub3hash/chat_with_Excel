@@ -1,6 +1,8 @@
 """Loads Excel files into BigQuery: python load.py
 
-DATA_DIR holds two directories, mother_matrix/ and av/. It can be a local folder or gs://bucket.
+DATA_DIR (a local folder or gs://bucket) holds two directories, and each fills its own dataset:
+  mother_matrix/  the "Mother Matrix" and "Cross Category" sheets, in one file or in two
+  av/             the AV files that the mother matrix links to, one table per file
 Headers must be in row 1. Loading a file again replaces its table.
 """
 import io
@@ -16,7 +18,8 @@ from google.cloud import bigquery
 from openpyxl import load_workbook
 
 load_dotenv()
-DATASET = os.getenv("BQ_DATASET", "product_matrix")
+MATRIX_DATASET = os.getenv("BQ_MATRIX_DATASET", "product_matrix")
+AV_DATASET = os.getenv("BQ_AV_DATASET", "product_av")
 FS, DATA_DIR = fsspec.core.url_to_fs(os.getenv("DATA_DIR", "sample"))
 client = bigquery.Client(project=os.environ["GOOGLE_CLOUD_PROJECT"],
                          location=os.getenv("BQ_LOCATION", "asia-south1"))
@@ -39,12 +42,13 @@ def read(content, sheet=0):
     return df.dropna(how="all", subset=df.columns[:-1])
 
 
-def save(df, table):
+def save(df, dataset, table):
     df = df.convert_dtypes()
     for column in df.select_dtypes("object"):  # Numbers mixed with text
         df[column] = df[column].map(str, na_action="ignore").astype("string")
     config = bigquery.LoadJobConfig(write_disposition="WRITE_TRUNCATE")
-    client.load_table_from_dataframe(df, f"{client.project}.{DATASET}.{table}", job_config=config).result()
+    client.create_dataset(dataset, exists_ok=True)
+    client.load_table_from_dataframe(df, f"{client.project}.{dataset}.{table}", job_config=config).result()
 
 
 def load_mother_matrix(content):
@@ -59,16 +63,19 @@ def load_mother_matrix(content):
     df["first_row"] = df["index_row"].fillna(2)
     following = df.sort_values("first_row").groupby("av_table")["first_row"].shift(-1)
     df["last_row"] = following.sub(1).fillna(1_048_576)
-    save(df, "mother_matrix")
-    save(read(content, "Cross Category"), "cross_category")
+    save(df, MATRIX_DATASET, "mother_matrix")
 
 
 def load(folder, file, content):
-    client.create_dataset(DATASET, exists_ok=True)
-    if folder == "mother_matrix":
+    if folder == "av":
+        return save(read(content), AV_DATASET, av_table(file))
+    sheets = pd.ExcelFile(io.BytesIO(content)).sheet_names
+    if not {"Mother Matrix", "Cross Category"} & set(sheets):
+        raise ValueError('it needs a sheet named "Mother Matrix" or "Cross Category".')
+    if "Mother Matrix" in sheets:
         load_mother_matrix(content)
-    else:
-        save(read(content), av_table(file))
+    if "Cross Category" in sheets:
+        save(read(content, "Cross Category"), MATRIX_DATASET, "cross_category")
 
 
 if __name__ == "__main__":
