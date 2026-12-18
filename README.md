@@ -10,6 +10,7 @@ Chat with your product data in BigQuery. Built with Google ADK's own BigQuery to
 |---|---|
 | `matrix_agent/agent.py` | The ADK agent with `BigQueryToolset` |
 | `load.py` | Excel to BigQuery |
+| `create_tables.sql` | Optional: creates the empty BigQuery tables first |
 | `main.py` | FastAPI: ADK's chat API, the web page and file upload |
 | `index.html` | The web page |
 | `sample/` | Made-up files for testing |

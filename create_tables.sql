@@ -1,0 +1,51 @@
+-- Creates the BigQuery dataset and empty tables for Matrix Assistant. Safe to run again.
+-- Run: bq query --project_id=YOUR_PROJECT --location=asia-south1 --use_legacy_sql=false < create_tables.sql
+-- If you change the dataset or location, use the same BQ_DATASET and BQ_LOCATION in .env.
+
+CREATE SCHEMA IF NOT EXISTS product_matrix OPTIONS (location = 'asia-south1');
+
+-- One row per product class. av_table, first_row and last_row tell the agent where the details are.
+CREATE TABLE IF NOT EXISTS product_matrix.mother_matrix (
+  product_segment STRING OPTIONS (description = 'Product segment, such as Laundry'),
+  product_class   STRING OPTIONS (description = 'Product class, such as Dryers'),
+  link_to_av      STRING OPTIONS (description = 'AV file name shown in Excel, such as AV_Laundry.xlsx'),
+  frequency       STRING OPTIONS (description = 'Frequency, such as Monthly'),
+  index_row       INT64  OPTIONS (description = 'Row in the AV file where this class starts'),
+  excel_row       INT64  OPTIONS (description = 'Row in the Mother Matrix sheet'),
+  av_table        STRING OPTIONS (description = 'BigQuery table that holds the AV file, such as av_laundry'),
+  first_row       INT64  OPTIONS (description = 'First excel_row of this class in av_table'),
+  last_row        INT64  OPTIONS (description = 'Last excel_row of this class in av_table')
+);
+
+-- How two product classes compare on a shared attribute.
+CREATE TABLE IF NOT EXISTS product_matrix.cross_category (
+  attribute       STRING OPTIONS (description = 'Shared attribute, such as Capacity'),
+  product_class_1 STRING,
+  product_class_2 STRING,
+  relationship    STRING OPTIONS (description = 'Such as Same unit or Not comparable'),
+  remarks         STRING,
+  excel_row       INT64  OPTIONS (description = 'Row in the Cross Category sheet')
+);
+
+-- One table per AV file. The name is the file name in lower case: AV_Home_Care.xlsx is av_home_care.
+-- Change this list and the columns to match your own AV files.
+FOR av IN (
+  SELECT name FROM UNNEST([
+    'av_electronics', 'av_home_care', 'av_home_comfort',
+    'av_kitchen_appliances', 'av_laundry', 'av_personal_care'
+  ]) AS name
+)
+DO
+  EXECUTE IMMEDIATE FORMAT("""
+    CREATE TABLE IF NOT EXISTS product_matrix.%s (
+      product_class     STRING,
+      attribute         STRING,
+      value             STRING,
+      unit              STRING,
+      mandatory         STRING,
+      product_count     INT64,
+      share_of_products FLOAT64 OPTIONS (description = 'Percent, from 0 to 100'),
+      last_updated      TIMESTAMP,
+      excel_row         INT64 OPTIONS (description = 'Row in the AV file')
+    )""", av.name);
+END FOR;
