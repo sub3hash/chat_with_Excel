@@ -3,7 +3,7 @@
 DATA_DIR (a local folder or gs://bucket) holds two directories, and each fills its own dataset:
   mother_matrix/  the "Mother Matrix" and "Cross Category" sheets, in one file or in two
   av/             the AV files that the mother matrix links to, one table per file
-Headers must be in row 1. Loading a file again replaces its table.
+File names start with a country code, such as IN_Mother_Matrix.xlsx. Headers must be in row 1. Loading a file again replaces its table.
 """
 import io
 import os
@@ -29,10 +29,17 @@ def clean(name):
     return re.sub(r"\W+", "_", str(name)).strip("_").lower()
 
 
-def av_table(file):
-    """ "../av/AV_Laundry.xlsx" becomes "av_laundry". Used for files and links, so that they match."""
-    name = clean(PurePosixPath(unquote(str(file)).replace("\\", "/")).stem)
-    return name if name.startswith("av_") else f"av_{name}"
+def table_name(file):
+    """ "../av/IN_AV_Laundry.xlsx" becomes "in_av_laundry"."""
+    return clean(PurePosixPath(unquote(str(file)).replace("\\", "/")).stem)
+
+
+def country_of(file):
+    """File names start with a country code: IN_Mother_Matrix.xlsx, IN_AV_Laundry.xlsx."""
+    code = table_name(file).split("_")[0]
+    if not re.fullmatch("[a-z]{2,3}", code) or code == "av":
+        raise ValueError("the file name must start with a country code, such as IN_.")
+    return code
 
 
 def read(content, sheet=0):
@@ -51,31 +58,34 @@ def save(df, dataset, table):
     client.load_table_from_dataframe(df, f"{client.project}.{dataset}.{table}", job_config=config).result()
 
 
-def load_mother_matrix(content):
+def load_mother_matrix(content, country):
     df = read(content, "Mother Matrix")
     sheet = load_workbook(io.BytesIO(content))["Mother Matrix"]
     column = list(df.columns).index("link_to_av") + 1
     links = [sheet.cell(r, column).hyperlink for r in df["excel_row"]]
     # Use the file behind the hyperlink, or the text in the cell if there is none.
     files = [link.target if link and link.target else text for link, text in zip(links, df["link_to_av"])]
-    df["av_table"] = [av_table(f) if pd.notna(f) else None for f in files]
+    names = [table_name(f) if pd.notna(f) else None for f in files]
+    # A link without a country code means a file of the same country.
+    df["av_table"] = [n if n is None or n.startswith(f"{country}_") else f"{country}_{n}" for n in names]
     # A class starts at its index row and ends before the next class in the same AV file.
     df["first_row"] = df["index_row"].fillna(2)
     following = df.sort_values("first_row").groupby("av_table")["first_row"].shift(-1)
     df["last_row"] = following.sub(1).fillna(1_048_576)
-    save(df, MATRIX_DATASET, "mother_matrix")
+    save(df, MATRIX_DATASET, f"{country}_mother_matrix")
 
 
 def load(folder, file, content):
+    country = country_of(file)
     if folder == "av":
-        return save(read(content), AV_DATASET, av_table(file))
+        return save(read(content), AV_DATASET, table_name(file))
     sheets = pd.ExcelFile(io.BytesIO(content)).sheet_names
     if not {"Mother Matrix", "Cross Category"} & set(sheets):
         raise ValueError('it needs a sheet named "Mother Matrix" or "Cross Category".')
     if "Mother Matrix" in sheets:
-        load_mother_matrix(content)
+        load_mother_matrix(content, country)
     if "Cross Category" in sheets:
-        save(read(content, "Cross Category"), MATRIX_DATASET, "cross_category")
+        save(read(content, "Cross Category"), MATRIX_DATASET, f"{country}_cross_category")
 
 
 if __name__ == "__main__":

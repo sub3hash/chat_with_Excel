@@ -4,12 +4,15 @@ Chat with your product data in BigQuery. Built with Google ADK's own BigQuery to
 
 | Directory | BigQuery dataset | Tables |
 |---|---|---|
-| `mother_matrix/` | `product_matrix` | `mother_matrix` and `cross_category` |
-| `av/` | `product_av` | One per AV file, such as `av_laundry` |
+| `mother_matrix/` | `product_matrix` | `in_mother_matrix` and `in_cross_category` |
+| `av/` | `product_av` | One per AV file, such as `in_av_laundry` |
+
+File names start with a country code, which becomes the start of the table name: `IN_AV_Laundry.xlsx` becomes
+`in_av_laundry`. To add a country, add its files and run `load.py`. The agent finds the new tables itself.
 
 1. `load.py` loads each directory into its own dataset.
-2. The agent starts in `product_matrix`. It finds the product class, and checks `cross_category` for comparisons.
-3. `mother_matrix` names the AV table and rows of that class. The agent queries them in `product_av`.
+2. The agent starts in `product_matrix`. It finds the product class, and checks the cross category table for comparisons.
+3. The mother matrix names the AV table and rows of that class. The agent queries them in `product_av`.
 
 | File | What it does |
 |---|---|
