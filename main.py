@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 from google.adk.cli.fast_api import get_fast_api_app
 
 from load import DATA_DIR, FS, load
-from matrix_agent.agent import clear_catalog
+from matrix_agent.agent import clear_cache
 
 ROOT = Path(__file__).parent
 # ADK refuses chat requests from addresses it does not know. Localhost and Cloud Run work as they are.
@@ -38,7 +38,7 @@ def upload(folder: Literal["mother_matrix", "av"], file: UploadFile):
     except Exception as exc:
         logging.exception("Could not load %s", name)
         raise HTTPException(422, f"{name} could not be loaded: {exc}") from exc
-    clear_catalog()
+    clear_cache()
     FS.makedirs(f"{DATA_DIR}/{folder}", exist_ok=True)
     FS.pipe_file(f"{DATA_DIR}/{folder}/{name}", content)
     return {"loaded": name}
