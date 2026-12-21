@@ -11,6 +11,13 @@ from google.adk.integrations.bigquery.config import BigQueryToolConfig, WriteMod
 
 load_dotenv()  # Reads .env from the folder the app is started in
 PROJECT = os.environ["GOOGLE_CLOUD_PROJECT"]
+
+# Gemini: Vertex AI when GOOGLE_GENAI_USE_VERTEXAI=true, otherwise the Gemini API key. BigQuery always uses
+# your Google sign-in (gcloud auth application-default login), because BigQuery does not accept API keys.
+if os.getenv("GOOGLE_GENAI_USE_VERTEXAI", "").lower() in ("1", "true"):
+    os.environ.setdefault("GOOGLE_CLOUD_LOCATION", "global")
+elif not (os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")):
+    raise RuntimeError("Set GOOGLE_API_KEY, or GOOGLE_GENAI_USE_VERTEXAI=true, in .env. See .env.example.")
 MATRIX = f"{PROJECT}.{os.getenv('BQ_MATRIX_DATASET', 'product_matrix')}"
 AV = f"{PROJECT}.{os.getenv('BQ_AV_DATASET', 'product_av')}"
 

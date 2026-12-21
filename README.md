@@ -44,6 +44,11 @@ In Cloud Shell, open the web app with Web Preview on port 8080, and start ADK We
 `adk web --port 8000 --allow_origins "https://8000-$WEB_HOST"`. If the page is opened through any other address and
 chat returns `403 Forbidden`, add `ALLOW_ORIGINS=https://that-address` to `.env` and restart.
 
+### Gemini: Vertex AI or API key
+
+In `.env`, keep `GOOGLE_GENAI_USE_VERTEXAI=true` to use Vertex AI, or remove it and set `GOOGLE_API_KEY` to use a
+Gemini API key. If both are set, Vertex AI is used. BigQuery always uses your Google sign-in, either way.
+
 ## Deploy to Cloud Run
 
 Create a bucket for the files, and a service account with these roles: BigQuery Job User, Vertex AI User,
