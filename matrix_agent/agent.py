@@ -1,10 +1,12 @@
 import os
 
 import google.auth
+from dotenv import load_dotenv
 from google.adk.agents import Agent
 from google.adk.integrations.bigquery import BigQueryCredentialsConfig, BigQueryToolset
 from google.adk.integrations.bigquery.config import BigQueryToolConfig, WriteMode
 
+load_dotenv()  # Reads .env from the folder the app is started in
 PROJECT = os.environ["GOOGLE_CLOUD_PROJECT"]
 MATRIX = f"{PROJECT}.{os.getenv('BQ_MATRIX_DATASET', 'product_matrix')}"
 AV = f"{PROJECT}.{os.getenv('BQ_AV_DATASET', 'product_av')}"
