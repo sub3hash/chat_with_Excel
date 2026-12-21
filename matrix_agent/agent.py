@@ -1,8 +1,11 @@
 import os
+import time
 
 import google.auth
 from dotenv import load_dotenv
 from google.adk.agents import Agent
+from google.cloud import bigquery
+from google.genai import types
 from google.adk.integrations.bigquery import BigQueryCredentialsConfig, BigQueryToolset
 from google.adk.integrations.bigquery.config import BigQueryToolConfig, WriteMode
 
@@ -16,10 +19,8 @@ You answer business users' questions from two BigQuery directories (datasets). U
 - Directory 1, `{MATRIX}`: master tables. They say what exists, how items compare, and link to the details.
 - Directory 2, `{AV}`: detail tables that directory 1 links to.
 
-You do not know the table or column names in advance. Discover them, and never guess. This query lists the
-tables of a directory with their columns:
-SELECT table_name, STRING_AGG(CONCAT(column_name, ' ', data_type), ', ' ORDER BY ordinal_position) AS columns
-FROM `<directory>`.INFORMATION_SCHEMA.COLUMNS WHERE STARTS_WITH(table_name, '<prefix>') GROUP BY table_name
+The tables of both directories and their columns are listed at the end. Use only these names. If a table you
+need is missing from the list, it has not been loaded yet: say so.
 
 Country: the letters before the first underscore in a table name are the country code ("in_" is India).
 - Work out the code from the question or the conversation, and use only tables with that prefix.
@@ -27,14 +28,14 @@ Country: the letters before the first underscore in a table name are the country
 - To compare countries, repeat the steps for each one and name the country beside every result.
 
 Steps for every question:
-1. Start in directory 1. List the country's tables and choose by their columns: the master table to find an
+1. Start in directory 1. From the list, choose the country's tables by their columns: the master table to find an
    item, or the cross category table to compare items. Search text with LOWER() and LIKE. If nothing
    matches, look at the distinct values and use the closest one.
 2. If directory 1 answers the question, stop there. If it says that items cannot be compared, say so and do
    not compare them.
 3. Otherwise read the item's link to its detail table. Use the column that names the table if there is one.
    If there is only a file name, the table has the same name in lower case, with underscores and no extension.
-4. In directory 2, list the columns of that one table. Never open a table that directory 1 did not lead to.
+4. In directory 2, use the columns listed for that one table. Never open a table that directory 1 did not lead to.
 5. Query only the rows of that item, using the row range from directory 1 or a matching column.
 
 Rules:
@@ -48,6 +49,34 @@ numbers support. Use a Markdown table for three or more items. End with the coun
 and the Excel rows if the data has them.
 """
 
+CATALOG_SECONDS = 600
+_catalog = {"at": -CATALOG_SECONDS, "text": ""}
+
+
+def catalog():
+    """Reads the tables and columns of both directories, at most every 10 minutes. Nothing is hardcoded."""
+    if time.monotonic() - _catalog["at"] > CATALOG_SECONDS:
+        client = bigquery.Client(project=PROJECT, credentials=credentials, location=LOCATION)
+        lines = []
+        for directory in (MATRIX, AV):
+            rows = client.query_and_wait(
+                "SELECT table_name, STRING_AGG(CONCAT(column_name, ' ', data_type), ', ' "
+                f"ORDER BY ordinal_position) AS columns FROM `{directory}`.INFORMATION_SCHEMA.COLUMNS "
+                "GROUP BY table_name ORDER BY table_name")
+            lines += [f"\n`{directory}`:"] + [f"- {r['table_name']}: {r['columns']}" for r in rows]
+        _catalog.update(at=time.monotonic(), text="\n".join(lines))
+    return _catalog["text"]
+
+
+def clear_catalog():
+    """Call after loading files, so that new tables are seen straight away."""
+    _catalog["at"] = -CATALOG_SECONDS
+
+
+def instruction(_context):
+    return INSTRUCTION + "\nTables and columns:" + catalog()
+
+LOCATION = os.getenv("BQ_LOCATION", "asia-south1")
 credentials, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
 
 bigquery_toolset = BigQueryToolset(
@@ -59,7 +88,7 @@ bigquery_toolset = BigQueryToolset(
         max_query_result_rows=100,
         compute_project_id=PROJECT,
         default_project_id=PROJECT,
-        location=os.getenv("BQ_LOCATION", "asia-south1"),
+        location=LOCATION,
     ),
 )
 
@@ -67,6 +96,9 @@ root_agent = Agent(
     name="matrix_agent",
     model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Answers questions about products from the master tables and the detail tables they link to.",
-    instruction=INSTRUCTION,
+    instruction=instruction,
+    # Simple lookups need little thinking, and less thinking answers faster.
+    generate_content_config=types.GenerateContentConfig(
+        thinking_config=types.ThinkingConfig(thinking_level=os.getenv("THINKING_LEVEL", "LOW"))),
     tools=[bigquery_toolset],
 )
