@@ -11,12 +11,13 @@ File names start with a country code, which becomes the start of the table name:
 `in_av_laundry`. To add a country, add its files and run `load.py`. The agent finds the new tables itself.
 
 1. `load.py` loads each directory into its own dataset.
-2. The agent starts in `product_matrix`. It finds the product class, and checks the cross category table for comparisons.
-3. The mother matrix names the AV table and rows of that class. The agent queries them in `product_av`.
+2. For each question, code finds the items it names in `product_matrix` (kept in memory) and follows their links.
+3. It reads only those items' rows from their AV tables in `product_av`.
+4. Gemini gets the question and that data, and writes the answer in one call.
 
 | File | What it does |
 |---|---|
-| `matrix_agent/agent.py` | The ADK agent with `BigQueryToolset` |
+| `matrix_agent/agent.py` | The ADK agent: the lookup in code, then one Gemini call |
 | `load.py` | Excel to BigQuery |
 | `create_tables.sql` | Optional: creates the empty BigQuery tables first |
 | `main.py` | FastAPI: ADK's chat API, the web page and file upload |
@@ -66,8 +67,9 @@ open it. Without a sign-in, anyone with the address could read the data and uplo
 
 ## Good to know
 
-- The agent can only read. A query that would read more than 1 GB is refused.
-- The agent has the same BigQuery access as the account it runs as, so give that account only what it needs.
+- The app only reads BigQuery. A query that would read more than 1 GB is refused.
+- Items are found when the question uses their name from the mother matrix (singular or plural).
+- The app has the same BigQuery access as the account it runs as, so give that account only what it needs.
 - The mother matrix and cross category can be two sheets in one file, or two files in `mother_matrix/`.
 - Excel files need their headers in row 1. Only the first sheet of an AV file is loaded.
 - `index_row` is the row of the AV file where a class starts. It ends before the next class in that file.
