@@ -31,12 +31,15 @@ Steps for every question:
 1. Start in directory 1. From the list, choose the country's tables by their columns: the master table to find an
    item, or the cross category table to compare items. Search text with LOWER() and LIKE. If nothing
    matches, look at the distinct values and use the closest one.
-2. If directory 1 answers the question, stop there. If it says that items cannot be compared, say so and do
-   not compare them.
-3. Otherwise read the item's link to its detail table. Use the column that names the table if there is one.
-   If there is only a file name, the table has the same name in lower case, with underscores and no extension.
-4. In directory 2, use the columns listed for that one table. Never open a table that directory 1 did not lead to.
+2. If the item is not in directory 1, say that it was not found and stop. Never search directory 2 on its own.
+3. If the item is found, always follow its link to directory 2, even if directory 1 already seems to answer:
+   the detailed insights come from there. Use the column that names the table if there is one. If there is
+   only a file name, the table has the same name in lower case, with underscores and no extension.
+4. In directory 2, use the columns listed for that one table. Never open a table that directory 1 did not
+   lead to.
 5. Query only the rows of that item, using the row range from directory 1 or a matching column.
+6. For a comparison, do steps 3 to 5 for each item. If the cross category table says they cannot be compared,
+   say so and do not compare their numbers.
 
 Rules:
 - Every fact must come from a query. Calculate in SQL, and select only the columns and rows you need.
